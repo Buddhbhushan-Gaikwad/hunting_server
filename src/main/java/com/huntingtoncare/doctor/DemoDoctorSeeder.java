@@ -1,8 +1,10 @@
 package com.huntingtoncare.doctor;
 
+import com.huntingtoncare.config.StartupDataSeederLock;
 import com.huntingtoncare.user.AppRole;
 import com.huntingtoncare.user.AppUser;
 import com.huntingtoncare.user.AppUserRepository;
+import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -19,28 +21,33 @@ import java.util.List;
 import java.util.Locale;
 
 @Component
-public class DemoDoctorSeeder implements org.springframework.boot.CommandLineRunner {
+public class DemoDoctorSeeder implements CommandLineRunner {
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private final AppUserRepository users;
     private final DoctorProfileRepository doctors;
     private final DoctorAvailabilityRepository availability;
     private final PasswordEncoder passwordEncoder;
+    private final StartupDataSeederLock startupDataSeederLock;
 
     public DemoDoctorSeeder(AppUserRepository users, DoctorProfileRepository doctors,
-                            DoctorAvailabilityRepository availability, PasswordEncoder passwordEncoder) {
+                            DoctorAvailabilityRepository availability, PasswordEncoder passwordEncoder,
+                            StartupDataSeederLock startupDataSeederLock) {
         this.users = users;
         this.doctors = doctors;
         this.availability = availability;
         this.passwordEncoder = passwordEncoder;
+        this.startupDataSeederLock = startupDataSeederLock;
     }
 
     @Override
+    @Transactional
     public void run(String... args) {
         seed();
     }
 
     @Transactional
     public void seed() {
+        startupDataSeederLock.acquire();
         List<String[]> rows = readSeedRows();
         for (int index = 0; index < rows.size(); index++) {
             int demoNumber = index + 1;

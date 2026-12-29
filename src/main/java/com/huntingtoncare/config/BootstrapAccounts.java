@@ -7,21 +7,27 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class BootstrapAccounts implements CommandLineRunner {
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final Environment environment;
+    private final StartupDataSeederLock startupDataSeederLock;
 
-    public BootstrapAccounts(AppUserRepository users, PasswordEncoder passwordEncoder, Environment environment) {
+    public BootstrapAccounts(AppUserRepository users, PasswordEncoder passwordEncoder, Environment environment,
+                             StartupDataSeederLock startupDataSeederLock) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.environment = environment;
+        this.startupDataSeederLock = startupDataSeederLock;
     }
 
     @Override
+    @Transactional
     public void run(String... args) {
+        startupDataSeederLock.acquire();
         createFromEnvironment("BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PASSWORD", "Administrator", AppRole.ADMIN);
         createFromEnvironment("BOOTSTRAP_DOCTOR_EMAIL", "BOOTSTRAP_DOCTOR_PASSWORD", "Demo Doctor", AppRole.DOCTOR);
     }

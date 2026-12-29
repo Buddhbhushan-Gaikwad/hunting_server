@@ -15,6 +15,7 @@ import com.huntingtoncare.doctor.DoctorAvailabilityRepository;
 import com.huntingtoncare.doctor.DoctorAvailability;
 import com.huntingtoncare.doctor.DoctorProfile;
 import com.huntingtoncare.doctor.DoctorProfileRepository;
+import com.huntingtoncare.doctor.DoctorVerificationStatus;
 import com.huntingtoncare.user.AppRole;
 import com.huntingtoncare.user.AppUser;
 import com.huntingtoncare.user.AppUserRepository;
@@ -36,6 +37,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(AuthIntegrationTest.ResetNotifierTestConfiguration.class)
 class AuthIntegrationTest {
     private static final String PASSWORD = "StrongPassword123!";
+    private static final String DEMO_DOCTOR_EMAIL = "dr.isha@demo.huntingtoncare.local";
     private static final AtomicReference<String> RESET_URL = new AtomicReference<>();
 
     @Autowired
@@ -98,6 +101,80 @@ class AuthIntegrationTest {
         users.deleteAll();
         doctorSeeder.seed();
         RESET_URL.set(null);
+    }
+
+    @Test
+    void demoDoctorSeederCanRunRepeatedlyWithoutCreatingDuplicateRecords() {
+        long userCount = users.count();
+        long doctorCount = doctorProfiles.count();
+        long availabilityCount = availability.count();
+
+        doctorSeeder.seed();
+        doctorSeeder.seed();
+
+        assertEquals(userCount, users.count());
+        assertEquals(doctorCount, doctorProfiles.count());
+        assertEquals(availabilityCount, availability.count());
+        assertEquals(1, users.countByEmailIgnoreCase(DEMO_DOCTOR_EMAIL));
+    }
+
+    @Test
+    void demoDoctorSeederCreatesMissingProfileForExistingUserWithoutChangingUser() {
+        AppUser existingUser = users.findByEmailIgnoreCase(DEMO_DOCTOR_EMAIL).orElseThrow();
+        String fullName = existingUser.getFullName();
+        String passwordHash = existingUser.getPasswordHash();
+        AppRole role = existingUser.getRole();
+
+        availability.deleteAll();
+        doctorProfiles.delete(doctorProfiles.findByUserId(existingUser.getId()).orElseThrow());
+
+        doctorSeeder.seed();
+
+        AppUser reusedUser = users.findByEmailIgnoreCase(DEMO_DOCTOR_EMAIL).orElseThrow();
+        assertEquals(existingUser.getId(), reusedUser.getId());
+        assertEquals(fullName, reusedUser.getFullName());
+        assertEquals(passwordHash, reusedUser.getPasswordHash());
+        assertEquals(role, reusedUser.getRole());
+        assertEquals(1, users.countByEmailIgnoreCase(DEMO_DOCTOR_EMAIL));
+        assertEquals(existingUser.getId(), doctorProfiles.findByUserId(reusedUser.getId()).orElseThrow()
+                .getUser().getId());
+    }
+
+    @Test
+    void demoDoctorSeederLeavesExistingUserAndDoctorProfileUnchanged() {
+        AppUser existingUser = users.findByEmailIgnoreCase(DEMO_DOCTOR_EMAIL).orElseThrow();
+        existingUser.setPasswordHash("existing-password-hash");
+        users.save(existingUser);
+        DoctorProfile existingProfile = doctorProfiles.findByUserId(existingUser.getId()).orElseThrow();
+        existingProfile.setVerificationStatus(DoctorVerificationStatus.APPROVED);
+        doctorProfiles.save(existingProfile);
+        String fullName = existingUser.getFullName();
+        String passwordHash = existingUser.getPasswordHash();
+        String qualification = existingProfile.getQualification();
+        String specialization = existingProfile.getSpecialization();
+        int experienceYears = existingProfile.getExperienceYears();
+        String profilePhotoUrl = existingProfile.getProfilePhotoUrl();
+        String clinicName = existingProfile.getClinicName();
+        String city = existingProfile.getCity();
+        String bio = existingProfile.getBio();
+
+        doctorSeeder.seed();
+
+        AppUser reusedUser = users.findByEmailIgnoreCase(DEMO_DOCTOR_EMAIL).orElseThrow();
+        DoctorProfile reusedProfile = doctorProfiles.findByUserId(reusedUser.getId()).orElseThrow();
+        assertEquals(existingUser.getId(), reusedUser.getId());
+        assertEquals(fullName, reusedUser.getFullName());
+        assertEquals(passwordHash, reusedUser.getPasswordHash());
+        assertEquals(existingProfile.getId(), reusedProfile.getId());
+        assertEquals(DoctorVerificationStatus.APPROVED, reusedProfile.getVerificationStatus());
+        assertEquals(qualification, reusedProfile.getQualification());
+        assertEquals(specialization, reusedProfile.getSpecialization());
+        assertEquals(experienceYears, reusedProfile.getExperienceYears());
+        assertEquals(profilePhotoUrl, reusedProfile.getProfilePhotoUrl());
+        assertEquals(clinicName, reusedProfile.getClinicName());
+        assertEquals(city, reusedProfile.getCity());
+        assertEquals(bio, reusedProfile.getBio());
+        assertEquals(1, users.countByEmailIgnoreCase(DEMO_DOCTOR_EMAIL));
     }
 
     @Test
